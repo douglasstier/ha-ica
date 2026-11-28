@@ -25,7 +25,7 @@ class IcaCoordinator(DataUpdateCoordinator[dict[str, dict]]):
         try:
             lists = await self.api.get_lists()
         except IcaAuthError as err:
-            raise ConfigEntryAuthFailed("ICA session expired") from err
+            raise ConfigEntryAuthFailed("ICA rejected the personnummer or PIN") from err
         except IcaApiError as err:
             raise UpdateFailed(str(err)) from err
-        return {lst["id"]: lst for lst in lists}
+        return {lst["offlineId"]: lst for lst in lists if lst.get("offlineId")}

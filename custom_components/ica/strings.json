@@ -3,27 +3,36 @@
     "step": {
       "user": {
         "title": "ICA",
-        "description": "Log in on www.ica.se in a desktop browser, open developer tools (F12) → Application/Storage → Cookies → https://www.ica.se and copy the value of thSessionId.",
+        "description": "Log in with the same personnummer and PIN as in the ICA app. BankID-only accounts are not supported: create a PIN on ica.se first.",
         "data": {
-          "session_id": "thSessionId cookie"
+          "username": "Personnummer",
+          "password": "PIN"
+        },
+        "data_description": {
+          "username": "12 digits, e.g. 199001011234"
         }
       },
       "reauth_confirm": {
-        "title": "ICA session expired",
-        "description": "Your ICA login has expired. Log in on www.ica.se again and paste the new thSessionId cookie.",
+        "title": "Log in to ICA again",
+        "description": "ICA no longer accepts the stored login (or the integration was set up with the old cookie login). Enter your personnummer and PIN.",
         "data": {
-          "session_id": "thSessionId cookie"
+          "username": "Personnummer",
+          "password": "PIN"
+        },
+        "data_description": {
+          "username": "12 digits, e.g. 199001011234"
         }
       }
     },
     "error": {
-      "invalid_auth": "The cookie is not valid or not logged in.",
-      "cannot_connect": "Could not reach ica.se."
+      "invalid_auth": "Wrong personnummer or PIN.",
+      "cannot_connect": "Could not reach ICA.",
+      "unknown": "Unexpected error."
     },
     "abort": {
       "already_configured": "This ICA account is already configured.",
       "reauth_successful": "Re-authentication was successful.",
-      "wrong_account": "That cookie belongs to a different ICA account."
+      "wrong_account": "That personnummer belongs to a different ICA account."
     }
   }
 }

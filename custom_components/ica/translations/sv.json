@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ICA",
+        "description": "Logga in med samma personnummer och PIN-kod som i ICA-appen. Konton med bara BankID fungerar inte: skapa en PIN-kod på ica.se först.",
+        "data": {
+          "username": "Personnummer",
+          "password": "PIN-kod"
+        },
+        "data_description": {
+          "username": "12 siffror, t.ex. 199001011234"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Logga in på ICA igen",
+        "description": "ICA godtar inte längre den sparade inloggningen (eller så sattes integrationen upp med den gamla cookie-inloggningen). Ange personnummer och PIN-kod.",
+        "data": {
+          "username": "Personnummer",
+          "password": "PIN-kod"
+        },
+        "data_description": {
+          "username": "12 siffror, t.ex. 199001011234"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Fel personnummer eller PIN-kod.",
+      "cannot_connect": "Kunde inte nå ICA.",
+      "unknown": "Oväntat fel."
+    },
+    "abort": {
+      "already_configured": "Det här ICA-kontot är redan tillagt.",
+      "reauth_successful": "Inloggningen är uppdaterad.",
+      "wrong_account": "Personnumret hör till ett annat ICA-konto."
+    }
+  }
+}

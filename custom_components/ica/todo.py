@@ -9,6 +9,7 @@ from homeassistant.components.todo import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -25,6 +26,18 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     known: set[str] = set()
 
+    # Lists that no longer exist, including the entities from the old cookie login (other ids), are removed
+    # so the new entities get the original entity ids.
+    registry = er.async_get(hass)
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if reg_entry.domain == "todo" and reg_entry.unique_id not in coordinator.data:
+            registry.async_remove(reg_entry.entity_id)
+    device_registry = dr.async_get(hass)
+    device_id = (DOMAIN, entry.unique_id or "ica")
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        if device_id not in device.identifiers:
+            device_registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+
     @callback
     def _add_new() -> None:
         new = [lid for lid in coordinator.data if lid not in known]
@@ -34,6 +47,16 @@ async def async_setup_entry(
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))
+
+
+def _quantity(row: dict) -> str | None:
+    """'2 st', '500 g' etc. when the row has a quantity (set in the ICA app)."""
+    quantity, unit = row.get("quantity"), row.get("unit")
+    if quantity is None and not unit:
+        return None
+    if isinstance(quantity, float) and quantity.is_integer():
+        quantity = int(quantity)
+    return " ".join(str(part) for part in (quantity, unit) if part not in (None, ""))
 
 
 class IcaTodoList(CoordinatorEntity[IcaCoordinator], TodoListEntity):
@@ -65,10 +88,10 @@ class IcaTodoList(CoordinatorEntity[IcaCoordinator], TodoListEntity):
 
     @property
     def name(self) -> str:
-        return (self._list or {}).get("name") or "Shopping list"
+        return (self._list or {}).get("title") or "Shopping list"
 
     def _rows(self) -> dict[str, dict]:
-        return {r["id"]: r for r in (self._list or {}).get("rows", [])}
+        return {r["offlineId"]: r for r in (self._list or {}).get("rows", []) if r.get("offlineId")}
 
     @property
     def todo_items(self) -> list[TodoItem] | None:
@@ -76,11 +99,13 @@ class IcaTodoList(CoordinatorEntity[IcaCoordinator], TodoListEntity):
             return None
         return [
             TodoItem(
-                uid=r["id"],
-                summary=r.get("text") or "",
-                status=TodoItemStatus.COMPLETED if r.get("isStriked") else TodoItemStatus.NEEDS_ACTION,
+                uid=r["offlineId"],
+                summary=r.get("productName") or "",
+                status=TodoItemStatus.COMPLETED if r.get("isStrikedOver") else TodoItemStatus.NEEDS_ACTION,
+                description=_quantity(r),
             )
             for r in self._list.get("rows", [])
+            if r.get("offlineId")
         ]
 
     async def _call(self, coro) -> None:
@@ -88,7 +113,7 @@ class IcaTodoList(CoordinatorEntity[IcaCoordinator], TodoListEntity):
             await coro
         except IcaAuthError as err:
             self.coordinator.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError("ICA session expired, re-authenticate the integration") from err
+            raise HomeAssistantError("ICA login failed, re-authenticate the integration") from err
         except IcaApiError as err:
             raise HomeAssistantError(f"ICA request failed: {err}") from err
         finally:
@@ -103,15 +128,12 @@ class IcaTodoList(CoordinatorEntity[IcaCoordinator], TodoListEntity):
             raise HomeAssistantError(f"Item {item.uid} not found in ICA list")
         await self._call(
             self.coordinator.api.update_row(
+                self._list_id,
                 row,
-                text=item.summary if item.summary is not None else row.get("text"),
-                isStriked=item.status == TodoItemStatus.COMPLETED,
+                productName=item.summary if item.summary is not None else row.get("productName"),
+                isStrikedOver=item.status == TodoItemStatus.COMPLETED,
             )
         )
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
-        async def _delete_all() -> None:
-            for uid in uids:
-                await self.coordinator.api.delete_row(uid)
-
-        await self._call(_delete_all())
+        await self._call(self.coordinator.api.delete_rows(self._list_id, uids))
